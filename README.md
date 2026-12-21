@@ -1,16 +1,14 @@
 # LibRaw
 
+[![Hex.pm](https://img.shields.io/hexpm/v/libraw.svg)](https://hex.pm/packages/libraw)
+[![Docs](https://img.shields.io/badge/hex-docs-blue.svg)](https://hexdocs.pm/libraw)
+
 An Elixir library for native camera RAW decoding on the BEAM, powered by a
 [Rustler](https://github.com/rusterlium/rustler) NIF that wraps
 [libraw](https://www.libraw.org/).
 
 Open CR2, CR3, NEF, ARW, DNG, RAF and other camera RAW files directly from
 Elixir: no Python sidecar, no shelling out to `dcraw` or ImageMagick.
-
-```elixir
-# mix.exs
-{:libraw, "~> 0.3"}
-```
 
 ```elixir
 {:ok, meta} = LibRaw.metadata("IMG_0042.CR3")
@@ -21,6 +19,7 @@ meta.captured_at
   LibRaw.decode("IMG_0042.CR3")
 
 # Hand the pixels to Vix / Image for resizing, encoding, etc.
+# (With `output_bps: 16`, use :VIPS_FORMAT_USHORT instead.)
 {:ok, img} = Vix.Vips.Image.new_from_binary(pixels, w, h, c, :VIPS_FORMAT_UCHAR)
 ```
 
@@ -156,7 +155,7 @@ config :rustler_precompiled, :force_build, libraw: true
 
 ```elixir
 %{
-  pixels: binary(),         # raw pixel bytes (interleaved RGB or RGBA)
+  pixels: binary(),         # row-major, interleaved RGB
   width:  non_neg_integer(),
   height: non_neg_integer(),
   colors: non_neg_integer(), # number of color channels (typically 3)
@@ -175,9 +174,39 @@ config :rustler_precompiled, :force_build, libraw: true
 #      iso:          400.0,
 #      shutter:      0.002,                        # seconds
 #      aperture:     2.8,                          # f-number
-#      orientation:  0                             # EXIF flip code
+#      orientation:  0                             # libraw flip code, see below
 #    }
 ```
+
+`orientation` is libraw's `flip` value, **not** an EXIF orientation tag:
+`0` = no rotation, `3` = 180°, `5` = 90° counter-clockwise, `6` = 90°
+clockwise.
+
+### Errors
+
+Both functions return `{:error, reason}` instead of raising. Bad options are
+caught in Elixir before the NIF runs:
+
+| Reason | Cause |
+|--------|-------|
+| `{:invalid_output_bps, n}` | `:output_bps` other than `8` or `16` |
+| `{:invalid_gamma, term}` | `:gamma` not `:srgb`, `:linear`, or `{g0, g1}` |
+| `"invalid path: contains null byte"` | path contains `\0` |
+
+Everything else comes from libraw as `"libraw error code N"`, where `N` is a
+`LibRaw_errors` value from `libraw_const.h`. The ones you will actually see:
+
+| Code | libraw name | Usually means |
+|------|-------------|---------------|
+| `-100009` | `LIBRAW_IO_ERROR` | file missing, unreadable, or too short to identify |
+| `-2` | `LIBRAW_FILE_UNSUPPORTED` | not a RAW file, or a camera this libraw version doesn't know |
+| `-100008` | `LIBRAW_DATA_ERROR` | RAW file is truncated or corrupt |
+| `-100007` | `LIBRAW_UNSUFFICIENT_MEMORY` | allocation failed during decode |
+| `-100012` | `LIBRAW_TOO_BIG` | image dimensions exceed libraw's limits |
+
+A `-2` on a file you know is a valid RAW usually means the camera is newer
+than your installed libraw; upgrading libraw (or building from source against
+a newer one) fixes it.
 
 ## Architecture
 
@@ -208,8 +237,9 @@ calls only opaque C functions and never touches libraw structs directly.
 ### Dirty CPU Schedulers
 
 Both NIFs (`decode_nif` and `metadata_nif`) are annotated with
-`schedule = "DirtyCpu"`.  Decoding a RAW file typically takes 100–500 ms,
-which is far beyond the 1 ms NIF time budget for normal schedulers.  Running
+`schedule = "DirtyCpu"`.  A full decode takes hundreds of milliseconds to
+several seconds depending on sensor size and CPU, which is far beyond the 1 ms
+NIF time budget for normal schedulers.  Running
 on dirty schedulers prevents blocking the BEAM scheduler threads.
 
 ## Development

@@ -70,7 +70,8 @@ defmodule LibRaw do
 
   Runs the full libraw pipeline: open → unpack → dcraw_process →
   in-memory bitmap. The NIF call is dispatched to a Dirty CPU scheduler
-  because decoding typically takes 100–500 ms.
+  because a full decode takes hundreds of milliseconds to several seconds,
+  depending on sensor size and CPU.
 
   ## Parameters
 
@@ -103,6 +104,7 @@ defmodule LibRaw do
     * `{:error, reason}` — option-validation failures (see *Options*),
       a libraw error string for unsupported / corrupted files, or
       `"invalid path: contains null byte"` for paths containing `\\0`.
+      The README's *Errors* section maps the common libraw codes.
   """
   @spec decode(Path.t(), decode_opts()) :: {:ok, image()} | {:error, term()}
   def decode(path, opts \\ []) do
@@ -147,7 +149,9 @@ defmodule LibRaw do
       * `:shutter` — shutter speed in seconds as a float (e.g. `0.004`
         for 1/250s).
       * `:aperture` — f-number as a float.
-      * `:orientation` — EXIF orientation / flip code as an integer.
+      * `:orientation` — libraw's `flip` code, not an EXIF orientation
+        tag: `0` none, `3` 180°, `5` 90° counter-clockwise, `6` 90°
+        clockwise.
     * `{:error, reason}` — a libraw error string for unsupported /
       corrupted files, or `"invalid path: contains null byte"`.
   """

@@ -30,7 +30,8 @@ mod atoms {
 
 /// Decode a RAW image file and return processed pixel data as an Elixir map.
 ///
-/// Runs on a Dirty CPU Scheduler because decoding takes 100–500 ms.
+/// Runs on a Dirty CPU Scheduler because a full decode takes hundreds of
+/// milliseconds to several seconds.
 #[rustler::nif(schedule = "DirtyCpu")]
 fn decode_nif<'a>(
     env: Env<'a>,
