@@ -1,4 +1,12 @@
 fn main() {
+    // `cc` emits `rerun-if-env-changed` lines, and once a build script emits
+    // any `rerun-if-*` directive Cargo stops rerunning it on source changes.
+    // Without these, edits to wrapper.c are silently ignored: the stale object
+    // still links (a cdylib may leave symbols undefined) and the NIF then
+    // fails to load with "undefined symbol".
+    println!("cargo:rerun-if-changed=src/wrapper.c");
+    println!("cargo:rerun-if-changed=build.rs");
+
     // We disable pkg-config's auto-emitted cargo metadata so we can rewrite
     // the link-libs ourselves: homebrew's libraw.pc declares `-lstdc++`, but
     // macOS toolchains link the C++ stdlib as `c++`, not `stdc++`.
