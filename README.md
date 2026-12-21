@@ -4,6 +4,29 @@ An Elixir library for native camera RAW decoding on the BEAM, powered by a
 [Rustler](https://github.com/rusterlium/rustler) NIF that wraps
 [libraw](https://www.libraw.org/).
 
+Open CR2, CR3, NEF, ARW, DNG, RAF and other camera RAW files directly from
+Elixir: no Python sidecar, no shelling out to `dcraw` or ImageMagick.
+
+```elixir
+# mix.exs
+{:libraw, "~> 0.3"}
+```
+
+```elixir
+{:ok, meta} = LibRaw.metadata("IMG_0042.CR3")
+meta.captured_at
+# => ~U[2023-06-15 10:32:11Z]
+
+{:ok, %{pixels: pixels, width: w, height: h, colors: c}} =
+  LibRaw.decode("IMG_0042.CR3")
+
+# Hand the pixels to Vix / Image for resizing, encoding, etc.
+{:ok, img} = Vix.Vips.Image.new_from_binary(pixels, w, h, c, :VIPS_FORMAT_UCHAR)
+```
+
+Precompiled NIFs ship for macOS and Linux on x86\_64 and ARM, so no Rust
+toolchain is needed. You do need libraw itself installed; see below.
+
 ## Prerequisites
 
 **libraw must be installed** on every machine that runs `:libraw` — including
