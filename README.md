@@ -61,12 +61,16 @@ ABI**, baked in when the release is built:
 
 | Platform | Required libraw | Shipped by |
 |----------|-----------------|------------|
-| Linux x86\_64 / ARM64 | `libraw.so.23` (libraw 0.21.x) | Ubuntu 24.04+, Debian 13+ |
-| macOS (both arches) | `libraw.25.dylib` (libraw 0.22.x) | current Homebrew `libraw` |
+| Linux x86\_64 / ARM64 | `libraw_r.so.23` (libraw 0.21.x) | Ubuntu 24.04+, Debian 13+ |
+| macOS (both arches) | `libraw_r.25.dylib` (libraw 0.22.x) | current Homebrew `libraw` |
+
+`libraw_r` is libraw's thread-safe build. It comes in the same package as
+plain libraw (`libraw-dev` / `brew install libraw`), so there's nothing extra
+to install. This library uses it because the BEAM runs several decodes at once.
 
 If your system provides a different major version — Ubuntu 22.04 and Debian 12
-ship `libraw.so.20` — the precompiled NIF will fail to load with an error like
-`libraw.so.23: cannot open shared object file`. Install a newer libraw, or
+ship `libraw_r.so.20` — the precompiled NIF will fail to load with an error like
+`libraw_r.so.23: cannot open shared object file`. Install a newer libraw, or
 build from source with `LIBRAW_BUILD=1` to link against whatever you have.
 
 On macOS the NIF references Homebrew's default prefix (`/opt/homebrew` on
@@ -251,7 +255,7 @@ lib/
 native/
   libraw_nif/
     Cargo.toml        deps: rustler = "0.39"; build-deps: cc = "1", pkg-config = "0.3"
-    build.rs          pkg_config::probe("libraw") for dynamic linking; cc::Build compiles wrapper.c
+    build.rs          pkg_config::probe("libraw_r") for dynamic linking; cc::Build compiles wrapper.c
     src/
       lib.rs          rustler::init! and three #[rustler::nif(schedule = "DirtyCpu")] functions
       wrapper.c       thin C shim — C compiler resolves all struct field offsets

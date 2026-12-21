@@ -10,12 +10,18 @@ fn main() {
     // We disable pkg-config's auto-emitted cargo metadata so we can rewrite
     // the link-libs ourselves: homebrew's libraw.pc declares `-lstdc++`, but
     // macOS toolchains link the C++ stdlib as `c++`, not `stdc++`.
+    // Link libraw_r, not libraw. The BEAM runs NIF calls on several dirty
+    // schedulers at once, each with its own LibRaw object. Per libraw's API
+    // notes, plain libraw keeps intermediate unpacker state in globals and is
+    // only safe when exactly one LibRaw object exists in the process;
+    // libraw_r keeps that state per object. Both ship in the same distro and
+    // Homebrew packages.
     let libraw = pkg_config::Config::new()
         .atleast_version("0.20")
         .cargo_metadata(false)
-        .probe("libraw")
+        .probe("libraw_r")
         .expect(
-            "libraw >= 0.20 not found.\n\
+            "libraw_r >= 0.20 (the thread-safe libraw) not found.\n\
              Install with:\n\
              \t macOS:          brew install libraw\n\
              \t Debian/Ubuntu:  apt install libraw-dev",

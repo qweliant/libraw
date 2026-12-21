@@ -16,9 +16,10 @@ defmodule LibRaw do
   A Rust toolchain is **not** required on supported targets (macOS and Linux
   on x86_64 and ARM64), where a precompiled NIF is downloaded instead.
 
-  The precompiled NIFs link a specific libraw ABI — `libraw.so.23` on Linux
-  (libraw 0.21.x, Ubuntu 24.04+) and `libraw.25.dylib` on macOS (libraw
-  0.22.x, current Homebrew). If your system provides a different major
+  The precompiled NIFs link a specific ABI of libraw's thread-safe build —
+  `libraw_r.so.23` on Linux (libraw 0.21.x, Ubuntu 24.04+) and
+  `libraw_r.25.dylib` on macOS (libraw 0.22.x, current Homebrew). It ships in
+  the same package as plain libraw. If your system provides a different major
   version, set `LIBRAW_BUILD=1` to build from source against whatever you
   have. See the [README](readme.html) for the full platform table.
 

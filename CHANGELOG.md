@@ -46,6 +46,13 @@ hex.pm suggests) or `~> 0.3` will pick this release up on `mix deps.update`.
 
 ### Fixed
 
+- **Thread safety:** the NIF now links `libraw_r` instead of `libraw`.
+  libraw's API notes say plain `libraw` keeps intermediate unpacker state in
+  globals and is only safe with exactly one LibRaw object in the process, but
+  the BEAM runs concurrent NIF calls on several dirty schedulers, each with
+  its own object. Both libraries ship in the same distro and Homebrew
+  packages. The precompiled binaries now require `libraw_r.so.23` (Linux) /
+  `libraw_r.25.dylib` (macOS).
 - `build.rs` now declares `rerun-if-changed` for `src/wrapper.c`. Because
   `cc` emits `rerun-if-env-changed`, Cargo had stopped rerunning the build
   script on source edits, so changes to the C shim were silently skipped and

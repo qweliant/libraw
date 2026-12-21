@@ -49,6 +49,22 @@ defmodule LibRaw.SyntheticDNGTest do
       assert byte_size(img.pixels) == 32 * 24 * 3
     end
 
+    test "concurrent decodes on dirty schedulers match a sequential decode", %{dng: dng} do
+      # Several LibRaw objects working in parallel is only safe with
+      # libraw_r; see build.rs.
+      {:ok, expected} = LibRaw.decode(dng)
+
+      results =
+        1..(System.schedulers_online() * 4)
+        |> Task.async_stream(fn _ -> LibRaw.decode(dng) end,
+          max_concurrency: System.schedulers_online() * 2,
+          timeout: 60_000
+        )
+        |> Enum.map(fn {:ok, result} -> result end)
+
+      assert Enum.all?(results, &(&1 == {:ok, expected}))
+    end
+
     test "a non-RAW file is :unsupported_format", %{not_raw: path} do
       assert LibRaw.decode(path) == {:error, :unsupported_format}
     end

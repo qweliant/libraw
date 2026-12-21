@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # ubuntu-24.04 provides libraw 0.21 (libraw.so.23) — the same ABI the
+      # ubuntu-24.04 provides libraw 0.21 (libraw_r.so.23) — the same ABI the
       # release workflow links against. Keep these two in sync.
       - name: Install libraw
         run: |
