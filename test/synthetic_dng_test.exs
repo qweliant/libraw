@@ -63,10 +63,14 @@ defmodule LibRaw.SyntheticDNGTest do
     end
 
     test "captured_at is the camera's clock time, independent of host TZ", %{dng: dng} do
-      # The file says 2023:06:15 10:32:11 with no zone. Before 0.4.0 this
+      # The file says 2023:06:15 10:32:11 with no zone. Before 0.3.2 this
       # came back shifted by the host's UTC offset; CI runs one job with a
       # non-UTC TZ so a regression fails there.
       assert {:ok, %{captured_at: ~N[2023-06-15 10:32:11]}} = LibRaw.metadata(dng)
+    end
+
+    test "a charlist path reads the same file", %{dng: dng} do
+      assert LibRaw.metadata(String.to_charlist(dng)) == LibRaw.metadata(dng)
     end
 
     test "captured_at is nil when the file has no timestamp", %{no_time: path} do

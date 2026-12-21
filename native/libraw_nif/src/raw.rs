@@ -76,9 +76,6 @@ pub struct RawHandle {
     ptr: *mut LibRawDataT,
 }
 
-// libraw_data_t owns no BEAM-managed resources and is used only from a single
-// dirty-CPU scheduler thread per NIF call, so Send is safe here.
-unsafe impl Send for RawHandle {}
 
 impl RawHandle {
     /// Allocate a new libraw handle.

@@ -38,8 +38,9 @@ defmodule LibRaw do
 
   ## Errors
 
-  Every function returns `{:error, reason}` rather than raising. See
-  `t:error_reason/0`.
+  Problems with the file or with libraw return `{:error, reason}`; see
+  `t:error_reason/0`. Passing an argument of the wrong type, such as a
+  non-boolean `:half_size`, raises `ArgumentError`.
   """
 
   alias LibRaw.NIF
@@ -177,23 +178,16 @@ defmodule LibRaw do
   """
   @spec decode(Path.t(), decode_opts()) :: {:ok, image()} | {:error, error_reason()}
   def decode(path, opts \\ []) do
-    use_camera_wb = Keyword.get(opts, :use_camera_wb, true)
-    no_auto_bright = Keyword.get(opts, :no_auto_bright, false)
+    path = IO.chardata_to_string(path)
+    use_camera_wb = bool_opt(opts, :use_camera_wb, true)
+    no_auto_bright = bool_opt(opts, :no_auto_bright, false)
+    half_size = bool_opt(opts, :half_size, false)
     output_bps = Keyword.get(opts, :output_bps, 8)
     gamma_opt = Keyword.get(opts, :gamma, :srgb)
-    half_size = Keyword.get(opts, :half_size, false)
 
     with :ok <- validate_bps(output_bps),
          {:ok, {g0, g1}} <- resolve_gamma(gamma_opt) do
-      NIF.decode_nif(
-        path,
-        bool_to_int(use_camera_wb),
-        bool_to_int(no_auto_bright),
-        output_bps,
-        g0,
-        g1,
-        bool_to_int(half_size)
-      )
+      NIF.decode_nif(path, use_camera_wb, no_auto_bright, output_bps, g0, g1, half_size)
     end
   end
 
@@ -237,7 +231,7 @@ defmodule LibRaw do
   """
   @spec metadata(Path.t()) :: {:ok, metadata()} | {:error, error_reason()}
   def metadata(path) do
-    case NIF.metadata_nif(path) do
+    case NIF.metadata_nif(IO.chardata_to_string(path)) do
       {:ok, raw} ->
         {:ok, Map.update!(raw, :captured_at, &to_naive/1)}
 
@@ -279,7 +273,7 @@ defmodule LibRaw do
     * `{:error, reason}` — see `t:error_reason/0`.
   """
   @spec thumbnail(Path.t()) :: {:ok, thumbnail()} | {:error, error_reason()}
-  def thumbnail(path), do: NIF.thumbnail_nif(path)
+  def thumbnail(path), do: NIF.thumbnail_nif(IO.chardata_to_string(path))
 
   # --- private helpers ---
 
@@ -294,8 +288,19 @@ defmodule LibRaw do
 
   defp resolve_gamma(other), do: {:error, {:invalid_gamma, other}}
 
-  defp bool_to_int(true), do: 1
-  defp bool_to_int(false), do: 0
+  # The NIF takes plain integers, so booleans cross the boundary as 1/0.
+  defp bool_opt(opts, key, default) do
+    case Keyword.get(opts, key, default) do
+      true ->
+        1
+
+      false ->
+        0
+
+      other ->
+        raise ArgumentError, "expected #{inspect(key)} to be a boolean, got: #{inspect(other)}"
+    end
+  end
 
   # The NIF returns the camera's wall-clock time as an Erlang datetime tuple,
   # or nil when libraw found no timestamp.

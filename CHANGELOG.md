@@ -5,9 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.2] - 2026-12-21
 
-Breaking changes to `metadata/1` and to every error value; intended as 0.4.0.
+**Contains breaking changes** to `metadata/1`'s `captured_at` and to every
+error value; see *Changed*. Dependencies declared as `~> 0.3.1` (the form
+hex.pm suggests) or `~> 0.3` will pick this release up on `mix deps.update`.
 
 ### Added
 
@@ -50,6 +52,14 @@ Breaking changes to `metadata/1` and to every error value; intended as 0.4.0.
   the NIF failed to load with an undefined symbol.
 - Docs: `orientation` is libraw's `flip` code, not an EXIF orientation tag;
   decoded pixels are RGB, never RGBA.
+- Charlist paths (`~c"photo.CR3"`) raised `ArgumentError` despite the
+  `Path.t()` specs; all three functions now accept any chardata path, as
+  `File` does.
+- A non-boolean `:use_camera_wb`, `:no_auto_bright` or `:half_size` raised a
+  `FunctionClauseError` from a private helper; it now raises an
+  `ArgumentError` naming the option. The docs no longer claim every function
+  returns instead of raising.
+- Removed an unneeded `unsafe impl Send` from the Rust wrapper.
 
 ## [0.3.1] - 2026-11-22
 
@@ -148,6 +158,7 @@ Dependency and release-tooling refresh. No API changes.
 - Thin `wrapper.c` shim avoids bindgen / struct-offset breakage across
   libraw 0.20 / 0.21 / 0.22.
 
+[0.3.2]: https://github.com/qweliant/libraw/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/qweliant/libraw/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/qweliant/libraw/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/qweliant/libraw/compare/v0.1.0...v0.2.0
