@@ -75,7 +75,28 @@ defmodule LibRaw.DecodeFixtureTest do
       assert is_float(meta.shutter)
       assert is_float(meta.aperture)
       assert is_integer(meta.orientation)
-      assert is_nil(meta.captured_at) or match?(%DateTime{}, meta.captured_at)
+      assert is_nil(meta.captured_at) or match?(%NaiveDateTime{}, meta.captured_at)
+    end
+  end
+
+  describe "thumbnail/1" do
+    test "returns the embedded preview, or :no_thumbnail" do
+      case LibRaw.thumbnail(@fixture) do
+        {:ok, %{format: :jpeg, data: <<0xFF, 0xD8, _::binary>>}} -> :ok
+        {:ok, %{format: :bitmap, data: data}} -> assert byte_size(data) > 0
+        {:error, :no_thumbnail} -> :ok
+        other -> flunk("unexpected thumbnail result: #{inspect(other, limit: 5)}")
+      end
+    end
+  end
+
+  describe "decode/2 with half_size" do
+    test "halves both dimensions of the full decode" do
+      {:ok, full} = LibRaw.decode(@fixture)
+      {:ok, half} = LibRaw.decode(@fixture, half_size: true)
+
+      assert half.width in [div(full.width, 2), div(full.width + 1, 2)]
+      assert half.height in [div(full.height, 2), div(full.height + 1, 2)]
     end
   end
 end

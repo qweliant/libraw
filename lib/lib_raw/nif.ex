@@ -25,8 +25,11 @@ defmodule LibRaw.NIF do
     ),
     force_build: force_build?
 
-  # Called on dirty CPU scheduler — decoding RAW files takes 100-500ms.
-  @spec decode_nif(String.t(), integer(), integer(), integer(), float(), float()) ::
+  # Errors are an atom for every known libraw code, or {:libraw_error, code}.
+  @type nif_error :: atom() | {:libraw_error, integer()}
+
+  # Called on dirty CPU scheduler — a full decode takes hundreds of ms to seconds.
+  @spec decode_nif(String.t(), integer(), integer(), integer(), float(), float(), integer()) ::
           {:ok,
            %{
              pixels: binary(),
@@ -35,9 +38,17 @@ defmodule LibRaw.NIF do
              colors: non_neg_integer(),
              bps: non_neg_integer()
            }}
-          | {:error, term()}
-  def decode_nif(_path, _use_camera_wb, _no_auto_bright, _output_bps, _gamma0, _gamma1),
-    do: :erlang.nif_error(:nif_not_loaded)
+          | {:error, nif_error()}
+  def decode_nif(
+        _path,
+        _use_camera_wb,
+        _no_auto_bright,
+        _output_bps,
+        _gamma0,
+        _gamma1,
+        _half_size
+      ),
+      do: :erlang.nif_error(:nif_not_loaded)
 
   # Called on dirty CPU scheduler — opening+reading EXIF is cheap but can block on I/O.
   @spec metadata_nif(String.t()) ::
@@ -45,13 +56,28 @@ defmodule LibRaw.NIF do
            %{
              camera_make: String.t(),
              camera_model: String.t(),
-             captured_at: integer() | nil,
+             captured_at: :calendar.datetime() | nil,
              iso: float(),
              shutter: float(),
              aperture: float(),
              orientation: integer()
            }}
-          | {:error, term()}
+          | {:error, nif_error()}
   def metadata_nif(_path),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  # Called on dirty CPU scheduler — reads the embedded preview from disk.
+  @spec thumbnail_nif(String.t()) ::
+          {:ok,
+           %{
+             format: :jpeg | :bitmap,
+             data: binary(),
+             width: non_neg_integer() | nil,
+             height: non_neg_integer() | nil,
+             colors: non_neg_integer() | nil,
+             bps: non_neg_integer() | nil
+           }}
+          | {:error, nif_error()}
+  def thumbnail_nif(_path),
     do: :erlang.nif_error(:nif_not_loaded)
 end

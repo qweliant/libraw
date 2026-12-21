@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Breaking changes to `metadata/1` and to every error value; intended as 0.4.0.
+
+### Added
+
+- `LibRaw.thumbnail/1` extracts the camera's embedded preview (usually a
+  JPEG) without decoding the RAW data. Returns
+  `%{format: :jpeg | :bitmap, data:, width:, height:, colors:, bps:}`, or
+  `{:error, :no_thumbnail}`.
+- `decode/2` option `half_size: true`: half width and height, merging each
+  2x2 sensor block instead of demosaicing. Several times faster.
+- `LibRaw.error_reason/0` type documenting every error value.
+- The default test suite now decodes DNGs generated at test time, so CI
+  exercises `decode/2`, `metadata/1` and `thumbnail/1` against real libraw
+  without a checked-in fixture. One CI job runs under a non-UTC `TZ`.
+
+### Changed
+
+- **Breaking:** `metadata/1` returns `captured_at` as a `NaiveDateTime` (the
+  camera's clock time) instead of a `DateTime` in UTC. libraw converts the
+  zoneless EXIF time using the *host's* timezone, so the old value was
+  shifted by the host's UTC offset and differed between machines. The NIF
+  now undoes that conversion.
+
+  Migration: `DateTime.to_naive(old)` was never a reliable equivalent; re-read
+  the metadata. To get a `DateTime`, attach the zone the camera was set to:
+  `DateTime.from_naive!(meta.captured_at, "Europe/Berlin")`.
+- **Breaking:** errors are atoms instead of strings. `"libraw error code -100009"`
+  is now `:io_error`, `-2` is `:unsupported_format`, and so on;
+  `"invalid path: contains null byte"` is `:invalid_path`. Codes without a
+  mapping return `{:libraw_error, code}`. `{:invalid_output_bps, n}` and
+  `{:invalid_gamma, term}` are unchanged.
+- Decode-time documentation now says "hundreds of milliseconds to several
+  seconds"; the previous "100–500 ms" was not measured and was optimistic for
+  24 MP+ sensors.
+
+### Fixed
+
+- `build.rs` now declares `rerun-if-changed` for `src/wrapper.c`. Because
+  `cc` emits `rerun-if-env-changed`, Cargo had stopped rerunning the build
+  script on source edits, so changes to the C shim were silently skipped and
+  the NIF failed to load with an undefined symbol.
+- Docs: `orientation` is libraw's `flip` code, not an EXIF orientation tag;
+  decoded pixels are RGB, never RGBA.
+
 ## [0.3.1] - 2026-11-22
 
 Dependency and release-tooling refresh. No API changes.

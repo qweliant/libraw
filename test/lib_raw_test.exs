@@ -2,8 +2,8 @@ defmodule LibRawTest do
   use ExUnit.Case, async: true
 
   describe "decode/2" do
-    test "returns an error tuple for a missing file" do
-      assert {:error, _reason} = LibRaw.decode("nonexistent.cr3")
+    test "returns :io_error for a missing file" do
+      assert LibRaw.decode("nonexistent.cr3") == {:error, :io_error}
     end
 
     test "rejects an invalid :output_bps before touching the NIF" do
@@ -15,11 +15,15 @@ defmodule LibRawTest do
       assert LibRaw.decode("nonexistent.cr3", gamma: :bad) ==
                {:error, {:invalid_gamma, :bad}}
     end
+
+    test "returns :invalid_path for a path containing a null byte" do
+      assert LibRaw.decode("bad\0path.cr3") == {:error, :invalid_path}
+    end
   end
 
   describe "metadata/1" do
-    test "returns an error tuple for a missing file" do
-      assert {:error, _reason} = LibRaw.metadata("nonexistent.cr3")
+    test "returns :io_error for a missing file" do
+      assert LibRaw.metadata("nonexistent.cr3") == {:error, :io_error}
     end
   end
 end

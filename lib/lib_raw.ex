@@ -30,7 +30,16 @@ defmodule LibRaw do
       # => %{pixels: <<...>>, width: 6000, height: 4000, colors: 3, bps: 8}
 
       {:ok, meta} = LibRaw.metadata("/path/to/photo.CR3")
-      # => %{camera_make: "Canon", camera_model: "EOS R5", iso: 400.0, ...}
+      # => %{camera_make: "Canon", camera_model: "EOS R5",
+      #      captured_at: ~N[2023-06-15 10:32:11], ...}
+
+      {:ok, preview} = LibRaw.thumbnail("/path/to/photo.CR3")
+      # => %{format: :jpeg, data: <<0xFF, 0xD8, ...>>, width: 6000, height: 4000, ...}
+
+  ## Errors
+
+  Every function returns `{:error, reason}` rather than raising. See
+  `t:error_reason/0`.
   """
 
   alias LibRaw.NIF
@@ -39,7 +48,8 @@ defmodule LibRaw do
           use_camera_wb: boolean(),
           no_auto_bright: boolean(),
           output_bps: 8 | 16,
-          gamma: :srgb | :linear | {number(), number()}
+          gamma: :srgb | :linear | {number(), number()},
+          half_size: boolean()
         ]
 
   @type image :: %{
@@ -53,12 +63,65 @@ defmodule LibRaw do
   @type metadata :: %{
           camera_make: String.t(),
           camera_model: String.t(),
-          captured_at: DateTime.t() | nil,
+          captured_at: NaiveDateTime.t() | nil,
           iso: float(),
           shutter: float(),
           aperture: float(),
           orientation: integer()
         }
+
+  @type thumbnail :: %{
+          format: :jpeg | :bitmap,
+          data: binary(),
+          width: non_neg_integer() | nil,
+          height: non_neg_integer() | nil,
+          colors: non_neg_integer() | nil,
+          bps: non_neg_integer() | nil
+        }
+
+  @typedoc """
+  Why a call failed.
+
+    * `:io_error` — file missing, unreadable, or too short to identify.
+    * `:unsupported_format` — not a RAW file, or a camera this libraw version
+      doesn't recognise. On a file you know is valid, upgrade libraw.
+    * `:data_error` — the RAW file is truncated or corrupt.
+    * `:no_thumbnail` — `thumbnail/1` only: the file has no embedded preview.
+    * `:unsupported_thumbnail` — `thumbnail/1` only: the preview is in a
+      format libraw cannot extract.
+    * `:out_of_memory`, `:too_big`, `:mempool_overflow` — the image exceeds
+      available memory or libraw's limits.
+    * `:invalid_path` — the path contains a null byte.
+    * `{:invalid_output_bps, value}`, `{:invalid_gamma, value}` — a bad
+      `decode/2` option, rejected before the NIF runs.
+    * `{:libraw_error, code}` — any libraw code without a mapping here, e.g.
+      one introduced by a newer libraw.
+
+  The remaining atoms (`:unspecified_error`, `:nonexistent_image`,
+  `:out_of_order_call`, `:input_closed`, `:not_implemented`, `:cancelled`,
+  `:bad_crop`) mirror libraw's own error codes and are not expected from the
+  calls this library makes.
+  """
+  @type error_reason ::
+          :io_error
+          | :unsupported_format
+          | :data_error
+          | :no_thumbnail
+          | :unsupported_thumbnail
+          | :out_of_memory
+          | :too_big
+          | :mempool_overflow
+          | :invalid_path
+          | :unspecified_error
+          | :nonexistent_image
+          | :out_of_order_call
+          | :input_closed
+          | :not_implemented
+          | :cancelled
+          | :bad_crop
+          | {:invalid_output_bps, term()}
+          | {:invalid_gamma, term()}
+          | {:libraw_error, integer()}
 
   # sRGB gamma curve parameters used by dcraw (-g 2.4 12.92)
   @gamma_srgb {2.4, 12.92}
@@ -72,6 +135,10 @@ defmodule LibRaw do
   in-memory bitmap. The NIF call is dispatched to a Dirty CPU scheduler
   because a full decode takes hundreds of milliseconds to several seconds,
   depending on sensor size and CPU.
+
+  If you only need something to look at, `thumbnail/1` is usually much
+  faster. If you need real pixels but not full resolution, pass
+  `half_size: true`.
 
   ## Parameters
 
@@ -92,26 +159,29 @@ defmodule LibRaw do
     * `:gamma` — gamma curve: `:srgb`, `:linear`, or a `{g0, g1}` tuple
       of numbers (default: `:srgb`). Anything else returns
       `{:error, {:invalid_gamma, term}}`.
+    * `:half_size` — output at half width and half height (default:
+      `false`). libraw merges each 2×2 sensor block into one pixel instead
+      of demosaicing, which is considerably faster and is a good fit for
+      previews, scoring, or embeddings.
 
   ## Returns
 
     * `{:ok, image}` — `image` is a map with the keys:
-      * `:pixels` — raw pixel bytes as a binary, row-major, interleaved
-        per channel.
+      * `:pixels` — pixel bytes as a binary, row-major, interleaved RGB.
+        With `output_bps: 16`, each sample is two bytes in native byte
+        order.
       * `:width` / `:height` — pixel dimensions.
       * `:colors` — channel count (typically `3` for RGB).
       * `:bps` — bits per sample, matches `:output_bps`.
-    * `{:error, reason}` — option-validation failures (see *Options*),
-      a libraw error string for unsupported / corrupted files, or
-      `"invalid path: contains null byte"` for paths containing `\\0`.
-      The README's *Errors* section maps the common libraw codes.
+    * `{:error, reason}` — see `t:error_reason/0`.
   """
-  @spec decode(Path.t(), decode_opts()) :: {:ok, image()} | {:error, term()}
+  @spec decode(Path.t(), decode_opts()) :: {:ok, image()} | {:error, error_reason()}
   def decode(path, opts \\ []) do
     use_camera_wb = Keyword.get(opts, :use_camera_wb, true)
     no_auto_bright = Keyword.get(opts, :no_auto_bright, false)
     output_bps = Keyword.get(opts, :output_bps, 8)
     gamma_opt = Keyword.get(opts, :gamma, :srgb)
+    half_size = Keyword.get(opts, :half_size, false)
 
     with :ok <- validate_bps(output_bps),
          {:ok, {g0, g1}} <- resolve_gamma(gamma_opt) do
@@ -121,7 +191,8 @@ defmodule LibRaw do
         bool_to_int(no_auto_bright),
         output_bps,
         g0,
-        g1
+        g1,
+        bool_to_int(half_size)
       )
     end
   end
@@ -131,8 +202,8 @@ defmodule LibRaw do
   decode pipeline.
 
   Only `libraw_open_file` is called, so this is dramatically cheaper
-  than `decode/2` — typically single-digit milliseconds. Still
-  scheduled on a Dirty CPU scheduler because the open touches disk.
+  than `decode/2`. Still scheduled on a Dirty CPU scheduler because the
+  open touches disk.
 
   ## Parameters
 
@@ -143,8 +214,10 @@ defmodule LibRaw do
     * `{:ok, metadata}` — `metadata` is a map with the keys:
       * `:camera_make` — manufacturer name (e.g. `"Canon"`).
       * `:camera_model` — model name (e.g. `"EOS R5"`).
-      * `:captured_at` — `DateTime` in UTC, or `nil` if libraw
-        reports no shooting timestamp (returns `0` from libraw).
+      * `:captured_at` — `NaiveDateTime` read from the camera's clock, or
+        `nil` if the file has no timestamp. Cameras record local time with
+        no timezone, so this is deliberately not a `DateTime`: attaching a
+        zone is up to you. See *Capture time* below.
       * `:iso` — ISO speed as a float.
       * `:shutter` — shutter speed in seconds as a float (e.g. `0.004`
         for 1/250s).
@@ -152,19 +225,61 @@ defmodule LibRaw do
       * `:orientation` — libraw's `flip` code, not an EXIF orientation
         tag: `0` none, `3` 180°, `5` 90° counter-clockwise, `6` 90°
         clockwise.
-    * `{:error, reason}` — a libraw error string for unsupported /
-      corrupted files, or `"invalid path: contains null byte"`.
+    * `{:error, reason}` — see `t:error_reason/0`.
+
+  ## Capture time
+
+  libraw converts the camera's timestamp using the host machine's timezone.
+  This library undoes that conversion so the result is the same on every
+  machine. One edge case remains: on a host whose timezone observes daylight
+  saving time, a photo taken inside the skipped "spring forward" hour comes
+  back one hour later. Hosts running in UTC are exact.
   """
-  @spec metadata(Path.t()) :: {:ok, metadata()} | {:error, term()}
+  @spec metadata(Path.t()) :: {:ok, metadata()} | {:error, error_reason()}
   def metadata(path) do
     case NIF.metadata_nif(path) do
       {:ok, raw} ->
-        {:ok, Map.update!(raw, :captured_at, &parse_timestamp/1)}
+        {:ok, Map.update!(raw, :captured_at, &to_naive/1)}
 
       error ->
         error
     end
   end
+
+  @doc """
+  Extract the preview image embedded in a RAW file, without decoding the
+  RAW data.
+
+  Nearly every camera writes a JPEG preview into the RAW file, often at or
+  near full resolution. Reading it is typically far faster than `decode/2`,
+  which makes it the right tool for thumbnails, galleries, and culling.
+
+  The preview is whatever the camera rendered: it reflects in-camera
+  settings (picture style, white balance), not the options `decode/2`
+  takes. It is **not** rotated; apply `:orientation` from `metadata/1`
+  yourself.
+
+  ## Parameters
+
+    * `path` — `Path.t()`. Filesystem path to a camera RAW file.
+
+  ## Returns
+
+    * `{:ok, thumbnail}` — `thumbnail` is a map with the keys:
+      * `:format` — `:jpeg` (most cameras) or `:bitmap`.
+      * `:data` — for `:jpeg`, a complete JPEG file you can write to disk or
+        hand to an image library as-is. For `:bitmap`, raw interleaved
+        pixels in the same layout as `decode/2`.
+      * `:width` / `:height` — preview dimensions, or `nil` if the file
+        doesn't record them.
+      * `:colors` / `:bps` — channel count and bits per sample for
+        `:bitmap`; `nil` for `:jpeg`, where they are only known after
+        decoding the JPEG.
+    * `{:error, :no_thumbnail}` — the file has no embedded preview.
+    * `{:error, reason}` — see `t:error_reason/0`.
+  """
+  @spec thumbnail(Path.t()) :: {:ok, thumbnail()} | {:error, error_reason()}
+  def thumbnail(path), do: NIF.thumbnail_nif(path)
 
   # --- private helpers ---
 
@@ -182,13 +297,14 @@ defmodule LibRaw do
   defp bool_to_int(true), do: 1
   defp bool_to_int(false), do: 0
 
-  # The NIF returns the Unix timestamp as an integer (seconds since epoch).
-  # 0 means "not set" in libraw.
-  defp parse_timestamp(0), do: nil
+  # The NIF returns the camera's wall-clock time as an Erlang datetime tuple,
+  # or nil when libraw found no timestamp.
+  defp to_naive(nil), do: nil
 
-  defp parse_timestamp(unix) when is_integer(unix) do
-    DateTime.from_unix!(unix, :second)
+  defp to_naive({{_, _, _}, {_, _, _}} = erl) do
+    case NaiveDateTime.from_erl(erl) do
+      {:ok, naive} -> naive
+      {:error, _} -> nil
+    end
   end
-
-  defp parse_timestamp(nil), do: nil
 end

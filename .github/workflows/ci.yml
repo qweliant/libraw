@@ -22,8 +22,13 @@ jobs:
         include:
           # The floor declared in mix.exs. Both rustler and
           # rustler_precompiled require ~> 1.15, so 1.14 cannot work.
-          - { elixir: "1.15", otp: "26" }
-          - { elixir: "1.18", otp: "27" }
+          - { elixir: "1.15", otp: "26", tz: "UTC" }
+          # libraw interprets EXIF times in the host timezone; the
+          # captured_at test only catches a regression off UTC.
+          - { elixir: "1.18", otp: "27", tz: "America/New_York" }
+
+    env:
+      TZ: ${{ matrix.tz }}
 
     steps:
       - uses: actions/checkout@v7
