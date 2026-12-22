@@ -13,6 +13,7 @@ defmodule LibRaw.MixProject do
       # refuses to compile them on 1.14 — the precompiled path is affected
       # too, not just source builds.
       elixir: "~> 1.15",
+      elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       aliases: aliases(),
@@ -28,6 +29,11 @@ defmodule LibRaw.MixProject do
       extra_applications: [:logger]
     ]
   end
+
+  # Test helpers are compiled in :test only. Being in elixirc_paths is also
+  # what stops `mix test` (Elixir 1.19+) from warning that they aren't tests.
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_env), do: ["lib"]
 
   def cli do
     [preferred_envs: ["test.smoke": :test]]
