@@ -19,7 +19,7 @@ hex.pm suggests) or `~> 0.3` will pick this release up on `mix deps.update`.
   `{:error, :no_thumbnail}`.
 - `decode/2` option `half_size: true`: half width and height, merging each
   2x2 sensor block instead of demosaicing. Several times faster.
-- `LibRaw.error_reason/0` type documenting every error value.
+- `t:LibRaw.error_reason/0` type documenting every error value.
 - The default test suite now decodes DNGs generated at test time, so CI
   exercises `decode/2`, `metadata/1` and `thumbnail/1` against real libraw
   without a checked-in fixture. One CI job runs under a non-UTC `TZ`.
