@@ -126,7 +126,8 @@ Each artifact hard-links whatever libraw soname its runner provided, and both
 Linux targets must agree or half the Linux userbase gets a NIF that cannot
 `dlopen`. This is not hypothetical: the original matrix paired `ubuntu-22.04`
 (libraw 0.20 → `libraw.so.20`) with `ubuntu-24.04-arm` (libraw 0.21 →
-`libraw.so.23`).
+`libraw.so.23`). Since 0.3.2 the NIF links the thread-safe `libraw_r`, so the
+sonames to expect are `libraw_r.so.*` / `libraw_r.*.dylib`.
 
 ```bash
 mkdir -p /tmp/abi && cd /tmp/abi
@@ -140,12 +141,14 @@ for f in *.so.tar.gz; do tar xzf "$f"; done
 for f in *.so; do
   printf '%-58s ' "$f"
   { objdump -p "$f" 2>/dev/null | awk '/NEEDED/ && /libraw/ {print $2}'
-    otool -L "$f" 2>/dev/null | grep -o '[^[:space:]]*libraw\.[0-9]*\.dylib'
+    otool -L "$f" 2>/dev/null | grep -o '[^[:space:]]*libraw_r\.[0-9]*\.dylib'
   } | paste -sd' ' -
 done
 ```
 
-Both Linux lines must print the **same** soname (`libraw.so.23`). The macOS
+Both Linux lines must print the **same** soname (`libraw_r.so.23`). If any
+line shows plain `libraw.so.*` instead, the build linked the non-thread-safe
+library and must not ship. The macOS
 lines print an absolute Homebrew path and differ by prefix only —
 `/opt/homebrew/...` on arm64, `/usr/local/...` on Intel — which is expected.
 

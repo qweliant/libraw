@@ -22,13 +22,18 @@ jobs:
         include:
           # The floor declared in mix.exs. Both rustler and
           # rustler_precompiled require ~> 1.15, so 1.14 cannot work.
-          - { elixir: "1.15", otp: "26" }
-          - { elixir: "1.18", otp: "27" }
+          - { elixir: "1.15", otp: "26", tz: "UTC" }
+          # libraw interprets EXIF times in the host timezone; the
+          # captured_at test only catches a regression off UTC.
+          - { elixir: "1.18", otp: "27", tz: "America/New_York" }
+
+    env:
+      TZ: ${{ matrix.tz }}
 
     steps:
       - uses: actions/checkout@v7
 
-      # ubuntu-24.04 provides libraw 0.21 (libraw.so.23) — the same ABI the
+      # ubuntu-24.04 provides libraw 0.21 (libraw_r.so.23) — the same ABI the
       # release workflow links against. Keep these two in sync.
       - name: Install libraw
         run: |

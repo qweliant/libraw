@@ -1,6 +1,11 @@
+#include <time.h>
 #include <libraw/libraw.h>
 
 /* ---------- parameter setters ---------- */
+
+void lrnif_set_half_size(libraw_data_t *lr, int v) {
+    lr->params.half_size = v;
+}
 
 void lrnif_set_output_bps(libraw_data_t *lr, int bps) {
     lr->params.output_bps = bps;
@@ -29,8 +34,38 @@ const char *lrnif_get_model(libraw_data_t *lr) {
     return lr->idata.model;
 }
 
-time_t lrnif_get_timestamp(libraw_data_t *lr) {
-    return lr->other.timestamp;
+/*
+ * Recover the camera's wall-clock capture time.
+ *
+ * EXIF timestamps carry no timezone. libraw parses "YYYY:MM:DD HH:MM:SS" and
+ * passes it to mktime(), which interprets it in the *host's* local timezone,
+ * so `other.timestamp` is not a meaningful UTC instant: the same file yields
+ * different values on machines in different zones. localtime_r() is the exact
+ * inverse of that mktime() call in the same process, so it hands back the
+ * fields the camera wrote. The one exception is a time inside a DST
+ * "spring forward" gap on a host that observes DST, which mktime() has already
+ * normalized forward by an hour.
+ *
+ * Writes {year, month, day, hour, minute, second} into `out` and returns 1,
+ * or returns 0 when libraw found no timestamp (0) or the conversion failed.
+ */
+int lrnif_get_local_time(libraw_data_t *lr, int *out) {
+    time_t t = lr->other.timestamp;
+    struct tm tm;
+
+    if (t == 0)
+        return 0;
+    tzset();
+    if (localtime_r(&t, &tm) == NULL)
+        return 0;
+
+    out[0] = tm.tm_year + 1900;
+    out[1] = tm.tm_mon + 1;
+    out[2] = tm.tm_mday;
+    out[3] = tm.tm_hour;
+    out[4] = tm.tm_min;
+    out[5] = tm.tm_sec;
+    return 1;
 }
 
 float lrnif_get_iso(libraw_data_t *lr) {
@@ -49,7 +84,22 @@ int lrnif_get_flip(libraw_data_t *lr) {
     return lr->sizes.flip;
 }
 
+/* Embedded-preview dimensions. libraw reports 0x0 on the processed image for
+ * JPEG previews, so read them from the thumbnail descriptor instead. */
+unsigned short lrnif_get_thumb_width(libraw_data_t *lr) {
+    return lr->thumbnail.twidth;
+}
+
+unsigned short lrnif_get_thumb_height(libraw_data_t *lr) {
+    return lr->thumbnail.theight;
+}
+
 /* ---------- processed image accessors ---------- */
+
+/* LIBRAW_IMAGE_JPEG (1) or LIBRAW_IMAGE_BITMAP (2). */
+int lrnif_image_type(libraw_processed_image_t *img) {
+    return (int)img->type;
+}
 
 unsigned short lrnif_image_height(libraw_processed_image_t *img) {
     return img->height;

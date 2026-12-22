@@ -23,8 +23,8 @@ jobs:
         # `apt install libraw-dev` / `brew install libraw` provides becomes a
         # hard DT_NEEDED. Both Linux runners MUST ship the same libraw ABI, or
         # half the Linux userbase gets a NIF that cannot dlopen. ubuntu-24.04
-        # and ubuntu-24.04-arm both provide libraw 0.21 (libraw.so.23);
-        # ubuntu-22.04 provides libraw 0.20 (libraw.so.20) and must not be
+        # and ubuntu-24.04-arm both provide libraw 0.21 (libraw_r.so.23);
+        # ubuntu-22.04 provides libraw 0.20 (libraw_r.so.20) and must not be
         # paired with the 24.04 ARM runner. Verify with `readelf -d` on the
         # artifacts after changing a runner label.
         job:
