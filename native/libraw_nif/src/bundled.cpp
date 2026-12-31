@@ -20,6 +20,10 @@
 
 namespace {
 
+// Tiles overlap by 6 pixels. An enum because MSVC rejects local constants as
+// array sizes in a lambda.
+enum { tile = LIBRAW_AHD_TILE, step = tile - 6 };
+
 // Decodes demosaicing right now. They share the CPU cores between them.
 std::atomic<unsigned> active(0);
 
@@ -60,7 +64,6 @@ private:
     }
 
     void demosaic() {
-        const int tile = LIBRAW_AHD_TILE, step = tile - 6;
         const int rows = std::max(0, (imgdata.sizes.height - 7 + step - 1) / step);
         const int cols = std::max(0, (imgdata.sizes.width - 7 + step - 1) / step);
         const int tiles = rows * cols;
@@ -76,7 +79,7 @@ private:
 
         // Allocated here, so that running out of memory throws on the thread
         // that libraw catches it on. ushort for alignment; 26 bytes a pixel.
-        const size_t size = 13 * tile * tile;
+        const size_t size = size_t(13) * tile * tile;
         std::vector<ushort> buffers(size * workers);
         std::atomic<int> next(0);
 
