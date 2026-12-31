@@ -66,12 +66,14 @@ jobs:
       - name: Check that libraw is inside
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/nif"
-          tar -xzf "${{ steps.build.outputs.file-path }}" -C "$RUNNER_TEMP/nif"
+          # A relative path: tar can't use Windows' D:\\a\\_temp.
+          mkdir nif-check
+          tar -xzf "${{ steps.build.outputs.file-path }}" -C nif-check
           case "$RUNNER_OS" in
-            macOS) needs=$(otool -L "$RUNNER_TEMP"/nif/*) ;;
-            Linux) needs=$(readelf -d "$RUNNER_TEMP"/nif/* | grep NEEDED) ;;
-            Windows) needs=$(objdump -p "$RUNNER_TEMP"/nif/* | grep 'DLL Name') ;;
+            macOS) needs=$(otool -L nif-check/*) ;;
+            Linux) needs=$(readelf -d nif-check/* | grep NEEDED) ;;
+            # Every DLL name in the file, imports included.
+            Windows) needs=$(grep -aoiE '[a-z0-9_.-]+\.dll' nif-check/* | sort -u) ;;
           esac
           echo "$needs"
           # Skip the first line on macOS: it's the NIF's own name.
