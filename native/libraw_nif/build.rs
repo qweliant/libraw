@@ -61,7 +61,14 @@ fn link_bundled() {
     }
 
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        build.flag("/EHsc").define("_CRT_SECURE_NO_WARNINGS", None).define("NOMINMAX", None);
+        build
+            .flag("/EHsc")
+            .define("_CRT_SECURE_NO_WARNINGS", None)
+            .define("NOMINMAX", None)
+            // Leaves out rpcndr.h, whose one-byte `boolean` clashes with
+            // libjpeg's int. Don't silence that with HAVE_BOOLEAN: libjpeg's
+            // structs would then differ from the ones mozjpeg-sys compiled.
+            .define("WIN32_LEAN_AND_MEAN", None);
         println!("cargo:rustc-link-lib=ws2_32"); // ntohs and friends
     }
 
