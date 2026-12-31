@@ -7,6 +7,7 @@ fn main() {
     // still links (a cdylib may leave symbols undefined) and the NIF then
     // fails to load with "undefined symbol".
     println!("cargo:rerun-if-changed=src/wrapper.c");
+    println!("cargo:rerun-if-changed=src/bundled.cpp");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=LIBRAW_SRC");
 
@@ -44,6 +45,7 @@ fn link_bundled() {
         .cpp(true)
         .include(&src)
         .files(sources(&src.join("src")))
+        .file("src/bundled.cpp")
         // LIBRAW_NOTHREADS stays undefined: that is what makes this the
         // thread-safe libraw_r. See link_system.
         .define("LIBRAW_NODLL", None)

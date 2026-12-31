@@ -38,7 +38,7 @@ Add `:libraw` to your `mix.exs` dependencies:
 ```elixir
 def deps do
   [
-    {:libraw, "~> 0.4"}
+    {:libraw, "~> 0.3.3"}
   ]
 end
 ```
@@ -78,7 +78,7 @@ the precompiled path. A source build needs it in **your** dependency list:
 ```elixir
 def deps do
   [
-    {:libraw, "~> 0.4"},
+    {:libraw, "~> 0.3.3"},
     {:rustler, "~> 0.38", runtime: false}
   ]
 end
@@ -226,6 +226,7 @@ native/
     src/
       lib.rs          rustler::init! and three #[rustler::nif(schedule = "DirtyCpu")] functions
       wrapper.c       thin C shim — C compiler resolves all struct field offsets
+      bundled.cpp     multithreaded demosaicing, for the `bundled` build only
       raw.rs          safe Rust RAII wrappers around libraw_data_t / libraw_processed_image_t
       error.rs        libraw error codes -> Elixir atoms
 ```
@@ -271,13 +272,15 @@ consumer.
 
 ## License
 
-MIT — see [LICENSE](https://github.com/qweliant/libraw/blob/main/LICENSE).
+MIT — see [LICENSE](https://github.com/qweliant/libraw/blob/main/LICENSE). The
+exception is `native/libraw_nif/src/bundled.cpp`, which is under LibRaw's
+licenses.
 
-The precompiled NIFs also contain these unmodified libraries:
+The precompiled NIFs also contain [LibRaw](https://www.libraw.org) 0.22.3 (used
+under the CDDL 1.0), [MozJPEG](https://github.com/mozilla/mozjpeg),
+[zlib](https://zlib.net) and some Rust libraries. Their notices, and where to
+get LibRaw's source, are in
+[THIRD_PARTY_LICENSES.txt](https://github.com/qweliant/libraw/blob/main/THIRD_PARTY_LICENSES.txt).
+Include that file if you distribute an application containing the NIF.
 
-- [LibRaw](https://www.libraw.org) 0.22.3, used under the
-  [CDDL 1.0](https://github.com/LibRaw/LibRaw/blob/master/LICENSE.CDDL). Its source is at
-  <https://www.libraw.org/data/LibRaw-0.22.3.tar.gz>.
-- [MozJPEG](https://github.com/mozilla/mozjpeg) (IJG, BSD-3-Clause and zlib licenses). This software is
-  based in part on the work of the Independent JPEG Group.
-- [zlib](https://zlib.net) (zlib license).
+This software is based in part on the work of the Independent JPEG Group.

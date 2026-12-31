@@ -111,20 +111,23 @@ a partial release, which means 404s for whichever platform is missing.
 
 ### 4. Confirm the release assets
 
-The GitHub Release must carry **30 files**: 15 `.tar.gz` plus 15 `.sha256`.
+The GitHub Release must carry **32 files**: 15 NIF `.tar.gz`, 15 `.sha256`,
+`THIRD_PARTY_LICENSES.txt` and the libraw source.
 
 ```bash
 gh release view "v$VERSION" --json assets --jq '.assets[].name' | sort
-gh release view "v$VERSION" --json assets --jq '.assets[].name' | wc -l    # 30
+gh release view "v$VERSION" --json assets --jq '.assets[].name' | wc -l    # 32
 
-# every asset must carry this exact version, and no other
+# all but those last two must carry this exact version
 gh release view "v$VERSION" --json assets --jq '.assets[].name' \
-  | grep -vc -- "-v$VERSION-nif-"                                          # 0
+  | grep -vc -- "-v$VERSION-nif-"                                          # 2
 ```
 
 Each build job also fails if its NIF needs libraw, libjpeg or zlib from the
 user's machine, so there is no ABI to check by hand. To move to a newer libraw,
-change the version and checksum in `scripts/fetch_libraw.sh`.
+change the version and checksum in `scripts/fetch_libraw.sh`, compare
+`uses_ahd` and `demosaic` in `bundled.cpp` with the new source, and update
+`THIRD_PARTY_LICENSES.txt`. Update that file when `Cargo.lock` changes too.
 
 ### 5. Generate the checksum file
 
@@ -217,7 +220,7 @@ The promotion is a full rebuild:
    resolves to nothing, which becomes false the moment the final publishes —
    and it ships to Hex *and* hexdocs, so stale advice there is user-facing.
 4. Commit, then tag `v0.3.0` and push (a **new** tag — do not move `v0.3.0-rc1`).
-5. Wait for all 15 matrix jobs again; confirm 30 assets on the `v0.3.0` release.
+5. Wait for all 15 matrix jobs again; confirm 32 assets on the `v0.3.0` release.
 6. `rm` the old checksum file and re-run the download task; every filename
    changed, so the RC's file is entirely stale.
 7. `mix hex.publish`.

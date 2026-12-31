@@ -65,6 +65,18 @@ defmodule LibRaw.SyntheticDNGTest do
       assert Enum.all?(results, &(&1 == {:ok, expected}))
     end
 
+    test "the number of demosaicing threads doesn't change the pixels", %{tmp_dir: dir} do
+      # Large enough for several tiles. In the bundled build (bundled.cpp) one
+      # decode gets every core, and simultaneous ones share them.
+      path = Path.join(dir, "tiles.dng")
+      SyntheticDNG.write!(path, width: 1200, height: 800)
+      {:ok, alone} = LibRaw.decode(path)
+
+      1..4
+      |> Task.async_stream(fn _ -> LibRaw.decode(path) end, max_concurrency: 4, timeout: 60_000)
+      |> Enum.each(fn {:ok, {:ok, img}} -> assert img.pixels == alone.pixels end)
+    end
+
     test "a non-RAW file is :unsupported_format", %{not_raw: path} do
       assert LibRaw.decode(path) == {:error, :unsupported_format}
     end
