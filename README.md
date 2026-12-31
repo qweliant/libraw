@@ -26,56 +26,10 @@ meta.captured_at
 {:ok, img} = Vix.Vips.Image.new_from_binary(pixels, w, h, c, :VIPS_FORMAT_UCHAR)
 ```
 
-Precompiled NIFs ship for macOS and Linux on x86\_64 and ARM, so no Rust
-toolchain is needed. You do need libraw itself installed; see below.
-
-## Prerequisites
-
-**libraw must be installed** on every machine that runs `:libraw` — including
-machines that use the precompiled NIF:
-
-```bash
-# macOS
-brew install libraw
-
-# Debian / Ubuntu
-apt install libraw-dev
-```
-
-> **LGPL compliance:** libraw is dynamically linked at runtime. Distributing
-> your application requires that end users can replace the libraw shared
-> library. See the [libraw license](https://www.libraw.org/license) for
-> details.
+Precompiled NIFs ship for macOS, Linux and Windows with libraw inside, so there
+is nothing else to install: no libraw, no Rust toolchain.
 
 Elixir **1.15 or later** is required (`rustler` itself declares `~> 1.15`).
-
-A **Rust toolchain is not required** for the targets listed under *Supported
-Platforms* below. For unsupported targets the package falls back to compiling
-the NIF from source, which requires Rust and the libraw headers above. You can
-also opt into a source build explicitly with `LIBRAW_BUILD=1`.
-
-### libraw version matters
-
-The precompiled NIFs are dynamically linked against a **specific libraw
-ABI**, baked in when the release is built:
-
-| Platform | Required libraw | Shipped by |
-|----------|-----------------|------------|
-| Linux x86\_64 / ARM64 | `libraw_r.so.23` (libraw 0.21.x) | Ubuntu 24.04+, Debian 13+ |
-| macOS (both arches) | `libraw_r.25.dylib` (libraw 0.22.x) | current Homebrew `libraw` |
-
-`libraw_r` is libraw's thread-safe build. It comes in the same package as
-plain libraw (`libraw-dev` / `brew install libraw`), so there's nothing extra
-to install. This library uses it because the BEAM runs several decodes at once.
-
-If your system provides a different major version — Ubuntu 22.04 and Debian 12
-ship `libraw_r.so.20` — the precompiled NIF will fail to load with an error like
-`libraw_r.so.23: cannot open shared object file`. Install a newer libraw, or
-build from source with `LIBRAW_BUILD=1` to link against whatever you have.
-
-On macOS the NIF references Homebrew's default prefix (`/opt/homebrew` on
-Apple Silicon, `/usr/local` on Intel) by absolute path. Non-default Homebrew
-prefixes, MacPorts, and Nix installs need a source build.
 
 ## Installation
 
@@ -84,7 +38,7 @@ Add `:libraw` to your `mix.exs` dependencies:
 ```elixir
 def deps do
   [
-    {:libraw, "~> 0.3"}
+    {:libraw, "~> 0.4"}
   ]
 end
 ```
@@ -97,13 +51,26 @@ Precompiled NIF binaries are downloaded automatically for:
 |--------|----------|
 | `aarch64-apple-darwin` | macOS (Apple Silicon) |
 | `x86_64-apple-darwin` | macOS (Intel) |
-| `x86_64-unknown-linux-gnu` | Linux x86\_64 (glibc, libraw 0.21.x) |
-| `aarch64-unknown-linux-gnu` | Linux ARM64 (glibc, libraw 0.21.x) |
+| `x86_64-unknown-linux-gnu` | Linux x86\_64 (glibc 2.35+) |
+| `aarch64-unknown-linux-gnu` | Linux ARM64 (glibc 2.35+) |
+| `x86_64-pc-windows-msvc` | Windows x86\_64 |
 
-MUSL / Alpine Linux is not supported — libraw is not reliable on musl libc.
+MUSL / Alpine Linux is not supported.
 
-**Forcing a source build:** set `LIBRAW_BUILD=1` before `mix deps.compile`.
-You will also need [Rust installed](https://rustup.rs) and `libraw-dev` headers.
+Windows needs the Microsoft Visual C++ runtime, which the Erlang installer
+includes.
+
+### Building from source
+
+Other platforms compile the NIF, which needs [Rust](https://rustup.rs). Set
+`LIBRAW_BUILD=1` before `mix deps.compile` to do the same on a supported one.
+There are two ways to provide libraw:
+
+- **Installed:** `brew install libraw` or `apt install libraw-dev`. The NIF
+  links to it, so it has to be on every machine that runs your application.
+- **Compiled in:** set `LIBRAW_SRC` to the path of an unpacked
+  [libraw source release](https://www.libraw.org/download). This is how the
+  precompiled NIFs are made.
 
 `:rustler` is an *optional* dependency of `:libraw`, so it is not installed on
 the precompiled path. A source build needs it in **your** dependency list:
@@ -111,7 +78,7 @@ the precompiled path. A source build needs it in **your** dependency list:
 ```elixir
 def deps do
   [
-    {:libraw, "~> 0.3"},
+    {:libraw, "~> 0.4"},
     {:rustler, "~> 0.38", runtime: false}
   ]
 end
@@ -241,8 +208,8 @@ will actually see:
 | `{:libraw_error, code}` | a libraw code this library doesn't map, e.g. from a newer libraw |
 
 `:unsupported_format` on a file you know is a valid RAW usually means the
-camera is newer than your installed libraw; upgrading libraw (or building from
-source against a newer one) fixes it. The full list is the `LibRaw.error_reason`
+camera is newer than the libraw in this release (0.22.3). Building from source
+against a newer one fixes it. The full list is the `LibRaw.error_reason`
 type in the docs.
 
 ## Architecture
@@ -255,7 +222,7 @@ lib/
 native/
   libraw_nif/
     Cargo.toml        deps: rustler = "0.39"; build-deps: cc = "1", pkg-config = "0.3"
-    build.rs          pkg_config::probe("libraw_r") for dynamic linking; cc::Build compiles wrapper.c
+    build.rs          compiles wrapper.c, plus either all of libraw (`bundled`) or a link to an installed libraw_r
     src/
       lib.rs          rustler::init! and three #[rustler::nif(schedule = "DirtyCpu")] functions
       wrapper.c       thin C shim — C compiler resolves all struct field offsets
@@ -305,3 +272,12 @@ consumer.
 ## License
 
 MIT — see [LICENSE](https://github.com/qweliant/libraw/blob/main/LICENSE).
+
+The precompiled NIFs also contain these unmodified libraries:
+
+- [LibRaw](https://www.libraw.org) 0.22.3, used under the
+  [CDDL 1.0](https://github.com/LibRaw/LibRaw/blob/master/LICENSE.CDDL). Its source is at
+  <https://www.libraw.org/data/LibRaw-0.22.3.tar.gz>.
+- [MozJPEG](https://github.com/mozilla/mozjpeg) (IJG, BSD-3-Clause and zlib licenses). This software is
+  based in part on the work of the Independent JPEG Group.
+- [zlib](https://zlib.net) (zlib license).

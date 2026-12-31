@@ -1,6 +1,32 @@
 #include <time.h>
 #include <libraw/libraw.h>
 
+#ifdef _WIN32
+#include <stdlib.h>
+#include <windows.h>
+#endif
+
+/* Open a file by UTF-8 path. On Windows libraw_open_file takes the legacy
+ * code page, which can't express every file name, so convert to UTF-16. */
+int lrnif_open(libraw_data_t *lr, const char *path) {
+#ifdef _WIN32
+    int rc, len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+    wchar_t *wide;
+
+    if (len == 0)
+        return LIBRAW_IO_ERROR;
+    wide = malloc(len * sizeof(wchar_t));
+    if (wide == NULL)
+        return LIBRAW_UNSUFFICIENT_MEMORY;
+    MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, len);
+    rc = libraw_open_wfile(lr, wide);
+    free(wide);
+    return rc;
+#else
+    return libraw_open_file(lr, path);
+#endif
+}
+
 /* ---------- parameter setters ---------- */
 
 void lrnif_set_half_size(libraw_data_t *lr, int v) {
@@ -55,9 +81,15 @@ int lrnif_get_local_time(libraw_data_t *lr, int *out) {
 
     if (t == 0)
         return 0;
+#ifdef _WIN32
+    _tzset();
+    if (localtime_s(&tm, &t) != 0)
+        return 0;
+#else
     tzset();
     if (localtime_r(&t, &tm) == NULL)
         return 0;
+#endif
 
     out[0] = tm.tm_year + 1900;
     out[1] = tm.tm_mon + 1;

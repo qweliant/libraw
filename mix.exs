@@ -1,7 +1,7 @@
 defmodule LibRaw.MixProject do
   use Mix.Project
 
-  @version "0.3.2"
+  @version "0.4.0"
   @source_url "https://github.com/qweliant/libraw"
 
   def project do

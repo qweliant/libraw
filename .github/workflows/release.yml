@@ -15,23 +15,20 @@ jobs:
   build_release:
     name: NIF ${{ matrix.nif }} - ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     strategy:
       fail-fast: false
       matrix:
         nif: ["2.15", "2.16", "2.17"]
-        # The runner choice bakes a libraw soname into the artifact: whatever
-        # `apt install libraw-dev` / `brew install libraw` provides becomes a
-        # hard DT_NEEDED. Both Linux runners MUST ship the same libraw ABI, or
-        # half the Linux userbase gets a NIF that cannot dlopen. ubuntu-24.04
-        # and ubuntu-24.04-arm both provide libraw 0.21 (libraw_r.so.23);
-        # ubuntu-22.04 provides libraw 0.20 (libraw_r.so.20) and must not be
-        # paired with the 24.04 ARM runner. Verify with `readelf -d` on the
-        # artifacts after changing a runner label.
+        # libraw is compiled into each NIF, so the runner only sets the oldest
+        # OS that can load it. Hence the oldest Ubuntu (glibc 2.35).
         job:
           - { target: aarch64-apple-darwin,      os: macos-latest     }
           - { target: x86_64-apple-darwin,       os: macos-15-intel   }
-          - { target: x86_64-unknown-linux-gnu,  os: ubuntu-24.04     }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: x86_64-unknown-linux-gnu,  os: ubuntu-22.04     }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
+          - { target: x86_64-pc-windows-msvc,    os: windows-latest   }
 
     steps:
       - uses: actions/checkout@v7
@@ -44,15 +41,9 @@ jobs:
         run: |
           echo "PROJECT_VERSION=$(sed -n 's/^  @version "\(.*\)"/\1/p' mix.exs | head -n1)" >> $GITHUB_ENV
 
-      - name: Install libraw (macOS)
-        if: runner.os == 'macOS'
-        run: brew install libraw
-
-      - name: Install libraw (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y libraw-dev
+      - name: Fetch the libraw source
+        shell: bash
+        run: echo "LIBRAW_SRC=$(scripts/fetch_libraw.sh)" >> "$GITHUB_ENV"
 
       - name: Build precompiled NIF
         id: build
@@ -63,11 +54,31 @@ jobs:
           target: ${{ matrix.job.target }}
           nif-version: ${{ matrix.nif }}
           project-dir: "native/libraw_nif"
-          # All four targets build on native runners. Must be the empty string,
+          cargo-args: "--features bundled"
+          # All targets build on native runners. Must be the empty string,
           # not false: the action's `if: inputs.use-cross` sees the string
           # "false", which is truthy, and its cross-install helper breaks on
           # macOS (BSD tar lacks --wildcards). Empty is falsy and skips it.
           use-cross: ""
+
+      # A NIF that still needs an installed libraw would load here and fail on
+      # users' machines.
+      - name: Check that libraw is inside
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/nif"
+          tar -xzf "${{ steps.build.outputs.file-path }}" -C "$RUNNER_TEMP/nif"
+          case "$RUNNER_OS" in
+            macOS) needs=$(otool -L "$RUNNER_TEMP"/nif/*) ;;
+            Linux) needs=$(readelf -d "$RUNNER_TEMP"/nif/* | grep NEEDED) ;;
+            Windows) needs=$(objdump -p "$RUNNER_TEMP"/nif/* | grep 'DLL Name') ;;
+          esac
+          echo "$needs"
+          # Skip the first line on macOS: it's the NIF's own name.
+          if echo "$needs" | grep -v libraw_nif | grep -iE 'libraw|jpeg|zlib|libz|homebrew' | grep -v /usr/lib/; then
+            echo "::error::This NIF depends on libraries users may not have."
+            exit 1
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

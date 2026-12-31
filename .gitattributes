@@ -1,0 +1,2 @@
+# Git Bash on Windows runs these; CRLF would break them.
+*.sh text eol=lf

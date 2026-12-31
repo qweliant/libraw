@@ -22,7 +22,10 @@ defmodule LibRaw.NIF do
       x86_64-apple-darwin
       x86_64-unknown-linux-gnu
       aarch64-unknown-linux-gnu
+      x86_64-pc-windows-msvc
     ),
+    # For source builds only.
+    features: if(System.get_env("LIBRAW_SRC"), do: ["bundled"], else: []),
     force_build: force_build?
 
   # Errors are an atom for every known libraw code, or {:libraw_error, code}.

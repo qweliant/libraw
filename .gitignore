@@ -31,3 +31,6 @@ erl_crash.dump
 # site, no workflow reads it), and the content-hashed filenames under dist/
 # churn add+delete pairs on every regen. Regenerate locally when you want it.
 /doc/
+
+# Test files and the libraw source from scripts/fetch_libraw.sh.
+/tmp/
