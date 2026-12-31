@@ -1,3 +1,10 @@
+// Nothing here calls these; naming them is what makes Cargo link the static
+// libraries that the bundled libraw needs.
+#[cfg(feature = "bundled")]
+extern crate libz_sys as _;
+#[cfg(feature = "bundled")]
+extern crate mozjpeg_sys as _;
+
 mod error;
 mod raw;
 

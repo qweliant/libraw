@@ -33,8 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # ubuntu-24.04 provides libraw 0.21 (libraw_r.so.23) — the same ABI the
-      # release workflow links against. Keep these two in sync.
+      # ubuntu-24.04 provides libraw 0.21 (libraw_r.so.23).
+      # This job covers building against an installed libraw.
       - name: Install libraw
         run: |
           sudo apt-get update -q
@@ -95,6 +95,42 @@ jobs:
       - name: Install libraw and Elixir
         run: brew install libraw elixir
 
+      - run: mix local.hex --force && mix local.rebar --force
+      - run: mix deps.get
+      - run: mix compile
+      - run: mix test
+
+  # The way the precompiled NIFs are built: libraw compiled in, none installed.
+  bundled:
+    name: Bundled libraw (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    env:
+      # libraw converts EXIF times with the C library, which differs on Windows.
+      TZ: ${{ matrix.os == 'windows-latest' && 'EST5EDT' || 'America/New_York' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-beam doesn't recognize newer names for the Windows image.
+      - if: runner.os == 'Windows'
+        run: echo "ImageOS=win25" >> "$GITHUB_ENV"
+
+      - uses: erlef/setup-beam@v1
+        if: runner.os != 'macOS'
+        with:
+          elixir-version: "1.18"
+          otp-version: "27"
+
+      - if: runner.os == 'macOS'
+        run: brew install elixir
+
+      - run: echo "LIBRAW_SRC=$(scripts/fetch_libraw.sh)" >> "$GITHUB_ENV"
       - run: mix local.hex --force && mix local.rebar --force
       - run: mix deps.get
       - run: mix compile

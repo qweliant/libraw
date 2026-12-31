@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- Windows: a precompiled NIF for `x86_64-pc-windows-msvc`. Paths with any
+  Unicode characters work.
+- `LIBRAW_SRC`: point a source build at an unpacked libraw release to compile
+  it in. `scripts/fetch_libraw.sh` in the repository downloads one.
+
+### Changed
+
+- The precompiled NIFs now contain libraw 0.22.3. **libraw no longer has to be
+  installed**, and its version on your system no longer matters.
+- On Linux the precompiled NIFs need glibc 2.35 or newer (Ubuntu 22.04,
+  Debian 12), down from 2.39.
+- The bundled libraw is built without OpenMP. Decoding Fujifilm X-Trans files
+  with Homebrew's OpenMP build gave slightly different pixels on every run;
+  the bundled one is repeatable. Full decodes may use fewer CPU cores.
+
 ## [0.3.2] - 2026-12-21
 
 **Contains breaking changes** to `metadata/1`'s `captured_at` and to every
@@ -165,6 +184,7 @@ Dependency and release-tooling refresh. No API changes.
 - Thin `wrapper.c` shim avoids bindgen / struct-offset breakage across
   libraw 0.20 / 0.21 / 0.22.
 
+[0.4.0]: https://github.com/qweliant/libraw/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/qweliant/libraw/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/qweliant/libraw/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/qweliant/libraw/compare/v0.2.0...v0.3.0

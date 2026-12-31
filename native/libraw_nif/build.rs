@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 fn main() {
     // `cc` emits `rerun-if-env-changed` lines, and once a build script emits
     // any `rerun-if-*` directive Cargo stops rerunning it on source changes.
@@ -6,7 +8,92 @@ fn main() {
     // fails to load with "undefined symbol".
     println!("cargo:rerun-if-changed=src/wrapper.c");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=LIBRAW_SRC");
 
+    if cfg!(feature = "bundled") {
+        link_bundled();
+    } else {
+        link_system();
+    }
+
+    // BEAM resolves the enif_* symbols at NIF load time, not link time.
+    if target_os() == "macos" {
+        println!("cargo:rustc-cdylib-link-arg=-undefined");
+        println!("cargo:rustc-cdylib-link-arg=dynamic_lookup");
+    }
+}
+
+fn target_os() -> String {
+    std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default()
+}
+
+/// Compile libraw itself into the NIF, so the machine running it needs no
+/// libraw. The precompiled NIFs are built this way.
+fn link_bundled() {
+    let src = PathBuf::from(std::env::var("LIBRAW_SRC").expect(
+        "the `bundled` feature needs LIBRAW_SRC, the path of an unpacked libraw \
+         source release. scripts/fetch_libraw.sh downloads one.",
+    ));
+
+    // wrapper.c first: static archives are searched in order, and it is the
+    // one that needs symbols from libraw.
+    wrapper().include(&src).define("LIBRAW_NODLL", None).compile("libraw_wrapper");
+
+    let mut build = cc::Build::new();
+    build
+        .cpp(true)
+        .include(&src)
+        .files(sources(&src.join("src")))
+        // LIBRAW_NOTHREADS stays undefined: that is what makes this the
+        // thread-safe libraw_r. See link_system.
+        .define("LIBRAW_NODLL", None)
+        // Lossy-compressed and deflated DNGs.
+        .define("USE_ZLIB", None)
+        .define("USE_JPEG", None)
+        .define("USE_JPEG8", None)
+        .flag_if_supported("-std=c++11")
+        .warnings(false);
+
+    // Set by libz-sys and mozjpeg-sys. More than one path is `PATH`-separated.
+    for var in ["DEP_Z_INCLUDE", "DEP_JPEG_INCLUDE"] {
+        let paths = std::env::var_os(var).unwrap_or_else(|| panic!("{var} is not set"));
+        build.includes(std::env::split_paths(&paths));
+    }
+
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        build.flag("/EHsc").define("_CRT_SECURE_NO_WARNINGS", None).define("NOMINMAX", None);
+        println!("cargo:rustc-link-lib=ws2_32"); // ntohs and friends
+    }
+
+    build.compile("raw_bundled");
+}
+
+/// Every .cpp under `dir` except the `_ph` placeholders, which are stand-ins
+/// for features left out of a build.
+fn sources(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    for entry in entries {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            found.extend(sources(&path));
+        } else if name.ends_with(".cpp") && !name.ends_with("_ph.cpp") {
+            found.push(path);
+        }
+    }
+    found.sort();
+    found
+}
+
+fn wrapper() -> cc::Build {
+    let mut build = cc::Build::new();
+    build.file("src/wrapper.c");
+    build
+}
+
+/// Link the libraw installed on this machine.
+fn link_system() {
     // We disable pkg-config's auto-emitted cargo metadata so we can rewrite
     // the link-libs ourselves: homebrew's libraw.pc declares `-lstdc++`, but
     // macOS toolchains link the C++ stdlib as `c++`, not `stdc++`.
@@ -24,13 +111,11 @@ fn main() {
             "libraw_r >= 0.20 (the thread-safe libraw) not found.\n\
              Install with:\n\
              \t macOS:          brew install libraw\n\
-             \t Debian/Ubuntu:  apt install libraw-dev",
+             \t Debian/Ubuntu:  apt install libraw-dev\n\
+             or set LIBRAW_SRC to compile it in (see scripts/fetch_libraw.sh).",
         );
 
-    cc::Build::new()
-        .file("src/wrapper.c")
-        .includes(&libraw.include_paths)
-        .compile("libraw_wrapper");
+    wrapper().includes(&libraw.include_paths).compile("libraw_wrapper");
 
     for path in &libraw.link_paths {
         println!("cargo:rustc-link-search=native={}", path.display());
@@ -39,21 +124,12 @@ fn main() {
         println!("cargo:rustc-link-search=framework={}", path.display());
     }
 
-    let is_macos = std::env::var("CARGO_CFG_TARGET_OS")
-        .map(|s| s == "macos")
-        .unwrap_or(false);
-
+    let is_macos = target_os() == "macos";
     for lib in &libraw.libs {
         let name = if is_macos && lib == "stdc++" { "c++" } else { lib.as_str() };
         println!("cargo:rustc-link-lib={}", name);
     }
     for fw in &libraw.frameworks {
         println!("cargo:rustc-link-lib=framework={}", fw);
-    }
-
-    // BEAM resolves the enif_* symbols at NIF load time, not link time.
-    if is_macos {
-        println!("cargo:rustc-cdylib-link-arg=-undefined");
-        println!("cargo:rustc-cdylib-link-arg=dynamic_lookup");
     }
 }

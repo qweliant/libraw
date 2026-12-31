@@ -71,7 +71,7 @@ one failure this whole document exists to prevent.
 ### 1. Bump the version
 
 Edit `@version` in `mix.exs`. This single value drives the tag, the
-`base_url`, `PROJECT_VERSION` in CI, and all 12 artifact filenames.
+`base_url`, `PROJECT_VERSION` in CI, and all 15 artifact filenames.
 
 Update `CHANGELOG.md` in the same commit.
 
@@ -93,9 +93,9 @@ Or trigger the workflow manually (`Actions → Release → Run workflow`) and pa
 `tag_name` — it must still equal `v` + `@version`. The workflow creates the tag
 at the current SHA if it does not exist.
 
-### 3. Wait for all 12 matrix jobs
+### 3. Wait for all 15 matrix jobs
 
-The matrix is 3 NIF versions x 4 targets:
+The matrix is 3 NIF versions x 5 targets:
 
 | | `2.15` | `2.16` | `2.17` |
 |---|---|---|---|
@@ -103,6 +103,7 @@ The matrix is 3 NIF versions x 4 targets:
 | `x86_64-apple-darwin` | ✓ | ✓ | ✓ |
 | `x86_64-unknown-linux-gnu` | ✓ | ✓ | ✓ |
 | `aarch64-unknown-linux-gnu` | ✓ | ✓ | ✓ |
+| `x86_64-pc-windows-msvc` | ✓ | ✓ | ✓ |
 
 `fail-fast: false` is set, so a single broken target does not cancel the rest —
 but the `release` job needs **all** of them to succeed. A partial matrix means
@@ -110,50 +111,20 @@ a partial release, which means 404s for whichever platform is missing.
 
 ### 4. Confirm the release assets
 
-The GitHub Release must carry **24 files**: 12 `.tar.gz` plus 12 `.sha256`.
+The GitHub Release must carry **30 files**: 15 `.tar.gz` plus 15 `.sha256`.
 
 ```bash
 gh release view "v$VERSION" --json assets --jq '.assets[].name' | sort
-gh release view "v$VERSION" --json assets --jq '.assets[].name' | wc -l    # 24
+gh release view "v$VERSION" --json assets --jq '.assets[].name' | wc -l    # 30
 
 # every asset must carry this exact version, and no other
 gh release view "v$VERSION" --json assets --jq '.assets[].name' \
   | grep -vc -- "-v$VERSION-nif-"                                          # 0
 ```
 
-**If you changed a runner label since the last release, check the libraw ABI.**
-Each artifact hard-links whatever libraw soname its runner provided, and both
-Linux targets must agree or half the Linux userbase gets a NIF that cannot
-`dlopen`. This is not hypothetical: the original matrix paired `ubuntu-22.04`
-(libraw 0.20 → `libraw.so.20`) with `ubuntu-24.04-arm` (libraw 0.21 →
-`libraw.so.23`). Since 0.3.2 the NIF links the thread-safe `libraw_r`, so the
-sonames to expect are `libraw_r.so.*` / `libraw_r.*.dylib`.
-
-```bash
-mkdir -p /tmp/abi && cd /tmp/abi
-# -R is required: outside a checkout `gh` has no remote to infer and fails
-# with "no git remotes found".
-gh release download "v$VERSION" -R qweliant/libraw --pattern '*nif-2.17-*.so.tar.gz'
-for f in *.so.tar.gz; do tar xzf "$f"; done
-
-# objdump reads both ELF and Mach-O and ships with Xcode CLT, so this works
-# on macOS as well — `readelf` does not exist there.
-for f in *.so; do
-  printf '%-58s ' "$f"
-  { objdump -p "$f" 2>/dev/null | awk '/NEEDED/ && /libraw/ {print $2}'
-    otool -L "$f" 2>/dev/null | grep -o '[^[:space:]]*libraw_r\.[0-9]*\.dylib'
-  } | paste -sd' ' -
-done
-```
-
-Both Linux lines must print the **same** soname (`libraw_r.so.23`). If any
-line shows plain `libraw.so.*` instead, the build linked the non-thread-safe
-library and must not ship. The macOS
-lines print an absolute Homebrew path and differ by prefix only —
-`/opt/homebrew/...` on arm64, `/usr/local/...` on Intel — which is expected.
-
-The README's *libraw version matters* table states the required versions to
-users — update it if these change.
+Each build job also fails if its NIF needs libraw, libjpeg or zlib from the
+user's machine, so there is no ABI to check by hand. To move to a newer libraw,
+change the version and checksum in `scripts/fetch_libraw.sh`.
 
 ### 5. Generate the checksum file
 
@@ -163,8 +134,8 @@ rm -f checksum-Elixir.LibRaw.NIF.exs   # entries are keyed by filename, and
                                        # every filename changed with the version
 mix rustler_precompiled.download LibRaw.NIF --all --print
 
-grep -c '=>' checksum-Elixir.LibRaw.NIF.exs                 # 12
-grep -c -- "-v$VERSION-nif-" checksum-Elixir.LibRaw.NIF.exs  # 12
+grep -c '=>' checksum-Elixir.LibRaw.NIF.exs                 # 15
+grep -c -- "-v$VERSION-nif-" checksum-Elixir.LibRaw.NIF.exs  # 15
 ```
 
 This downloads every artifact from the release you just published and writes
@@ -210,9 +181,7 @@ mix deps.get && mix deps.compile
 ```
 
 Expect no Rust toolchain invocation. Set `LIBRAW_BUILD=1` to force a source
-build if you want to test the fallback path. Note that libraw itself must still
-be installed (`brew install libraw` / `apt install libraw-dev`) — the NIF links
-against it dynamically on every platform.
+build if you want to test the fallback path.
 
 ## Prereleases on Hex
 
@@ -248,8 +217,7 @@ The promotion is a full rebuild:
    resolves to nothing, which becomes false the moment the final publishes —
    and it ships to Hex *and* hexdocs, so stale advice there is user-facing.
 4. Commit, then tag `v0.3.0` and push (a **new** tag — do not move `v0.3.0-rc1`).
-5. Wait for all 12 matrix jobs again; confirm 24 assets on the `v0.3.0` release,
-   and re-run the ABI check.
+5. Wait for all 15 matrix jobs again; confirm 30 assets on the `v0.3.0` release.
 6. `rm` the old checksum file and re-run the download task; every filename
    changed, so the RC's file is entirely stale.
 7. `mix hex.publish`.
@@ -266,6 +234,6 @@ retagging alone if the package is already on Hex.
   (`git push --delete origin <tag>`, `gh release delete <tag>`), fix
   `@version`, re-tag, rebuild.
 - **Caught after publishing:** you cannot re-point the URL. Either create a
-  release under the tag the package is actually asking for and upload the 12
+  release under the tag the package is actually asking for and upload the 15
   artifacts there, or `mix hex.retire` the bad version and publish a patch with
   a corrected `@version`.

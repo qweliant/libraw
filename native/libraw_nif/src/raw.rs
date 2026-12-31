@@ -25,7 +25,7 @@ extern "C" {
     fn libraw_recycle(lr: *mut LibRawDataT);
 
     // I/O
-    fn libraw_open_file(lr: *mut LibRawDataT, path: *const c_char) -> c_int;
+    fn lrnif_open(lr: *mut LibRawDataT, path: *const c_char) -> c_int;
 
     // processing
     fn libraw_unpack(lr: *mut LibRawDataT) -> c_int;
@@ -92,7 +92,7 @@ impl RawHandle {
     /// Open a file by path.
     pub fn open(&self, path: &str) -> Result<(), LibRawError> {
         let cpath = CString::new(path).map_err(|_| LibRawError::InvalidPath)?;
-        check(unsafe { libraw_open_file(self.ptr, cpath.as_ptr()) })
+        check(unsafe { lrnif_open(self.ptr, cpath.as_ptr()) })
     }
 
     /// Apply decode parameters.
