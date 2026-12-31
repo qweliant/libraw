@@ -20,7 +20,11 @@ pub struct LibRawProcessedImageT {
 
 extern "C" {
     // lifecycle
+    #[cfg(not(feature = "bundled"))]
     fn libraw_init(flags: c_uint) -> *mut LibRawDataT;
+    // bundled.cpp: the same, with multithreaded demosaicing.
+    #[cfg(feature = "bundled")]
+    fn lrnif_init() -> *mut LibRawDataT;
     fn libraw_close(lr: *mut LibRawDataT);
     fn libraw_recycle(lr: *mut LibRawDataT);
 
@@ -80,9 +84,12 @@ pub struct RawHandle {
 impl RawHandle {
     /// Allocate a new libraw handle.
     pub fn new() -> Result<Self, LibRawError> {
+        #[cfg(not(feature = "bundled"))]
         let ptr = unsafe { libraw_init(0) };
+        #[cfg(feature = "bundled")]
+        let ptr = unsafe { lrnif_init() };
         if ptr.is_null() {
-            // libraw_init only returns NULL when its allocation fails.
+            // Both only return NULL when the allocation fails.
             Err(LibRawError::LibRaw(UNSUFFICIENT_MEMORY))
         } else {
             Ok(RawHandle { ptr })

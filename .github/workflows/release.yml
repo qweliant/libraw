@@ -110,6 +110,10 @@ jobs:
             sha256sum "$f" > "$f.sha256"
           done
 
+      # The CDDL requires offering the source of the libraw in the NIFs.
+      - name: Fetch the libraw source
+        run: scripts/fetch_libraw.sh
+
       - name: Create GitHub Release
         # v1 runs on the deprecated node16 runtime; v3 is the current major and
         # takes the same inputs. Unlike rustler-precompiled-action this one does
@@ -126,4 +130,8 @@ jobs:
           # "Latest release" on the repo page.
           prerelease: ${{ contains(inputs.tag_name || github.ref_name, '-') }}
           generate_release_notes: true
-          files: artifacts/**
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/**
+            THIRD_PARTY_LICENSES.txt
+            tmp/LibRaw-*.tar.gz

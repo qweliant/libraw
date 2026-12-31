@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.0] - 2026-12-31
+## [0.3.3] - 2026-12-31
 
 ### Added
 
@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Debian 12), down from 2.39.
 - The bundled libraw is built without OpenMP. Decoding Fujifilm X-Trans files
   with Homebrew's OpenMP build gave slightly different pixels on every run;
-  the bundled one is repeatable. Full decodes may use fewer CPU cores.
+  the bundled one is repeatable. Bayer demosaicing, the slowest step for most
+  cameras, runs on several threads without it.
 
 ## [0.3.2] - 2026-12-21
 
@@ -184,7 +185,7 @@ Dependency and release-tooling refresh. No API changes.
 - Thin `wrapper.c` shim avoids bindgen / struct-offset breakage across
   libraw 0.20 / 0.21 / 0.22.
 
-[0.4.0]: https://github.com/qweliant/libraw/compare/v0.3.2...v0.4.0
+[0.3.3]: https://github.com/qweliant/libraw/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/qweliant/libraw/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/qweliant/libraw/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/qweliant/libraw/compare/v0.2.0...v0.3.0

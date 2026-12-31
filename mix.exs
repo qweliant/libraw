@@ -1,7 +1,7 @@
 defmodule LibRaw.MixProject do
   use Mix.Project
 
-  @version "0.4.0"
+  @version "0.3.3"
   @source_url "https://github.com/qweliant/libraw"
 
   def project do
@@ -58,7 +58,8 @@ defmodule LibRaw.MixProject do
 
   defp package do
     [
-      licenses: ["MIT"],
+      # CDDL-1.0 covers src/bundled.cpp and the libraw in the precompiled NIFs.
+      licenses: ["MIT", "CDDL-1.0"],
       links: %{"GitHub" => @source_url},
       files: ~w(
         lib
@@ -71,6 +72,7 @@ defmodule LibRaw.MixProject do
         README.md
         CHANGELOG.md
         LICENSE
+        THIRD_PARTY_LICENSES.txt
       )
     ]
   end
