@@ -55,8 +55,8 @@ Open an issue on lovell/sharp-libvips. Draft:
 > For size: libraw 0.22.3, static, `-Os`, no OpenMP or lcms, adds about 0.9 MB
 > (0.3 MB gzipped) on macOS arm64.
 
-Ask Vix's author the same thing. The fork is theirs to configure, and Vix users are
-the ones who benefit, but the license question applies to it as well.
+Ask Vix's author the same thing. The fork is theirs to configure, and Vix
+users are the ones who benefit, but the license question applies to it as well.
 
 ### 2a. If they say yes: add it to the build
 
@@ -71,8 +71,9 @@ the ones who benefit, but the license question applies to it as well.
 
 - `build/posix.sh`: add libraw to the generated `versions.json`.
 - `THIRD-PARTY-NOTICES.md`: add libraw.
-- build-win64-mxe: remove `-Draw=disabled` from `build/plugins/web-deps/vips-web.mk` and add
-  libraw to its dependencies.
+- build-win64-mxe, in `build/plugins/web-deps/`: remove `-Draw=disabled` from
+  `overrides.mk`, and add libraw to the dependencies and version list in
+  `vips-web.mk`.
 - Then the fork has to pick it up, and Vix has to raise `@release_tag` in
   `build_scripts/precompiler.exs`.
 
