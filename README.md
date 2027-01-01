@@ -208,8 +208,9 @@ will actually see:
 | `{:libraw_error, code}` | a libraw code this library doesn't map, e.g. from a newer libraw |
 
 `:unsupported_format` on a file you know is a valid RAW usually means the
-camera is newer than the libraw in this release (0.22.3). Building from source
-against a newer one fixes it. The full list is the `LibRaw.error_reason`
+camera is newer than the libraw in this release (0.22.3). Installing a newer
+libraw on your system doesn't change that: look for a newer release of this
+package, or [build from source](#building-from-source) against a newer libraw. The full list is the `LibRaw.error_reason`
 type in the docs.
 
 ## Architecture
@@ -235,8 +236,9 @@ native/
 
 Direct bindgen / libraw-sys approaches embed struct field offsets at compile
 time, which can break across libraw versions 0.20, 0.21, and 0.22 as the
-struct layout evolves.  `wrapper.c` is compiled with the same headers as the
-installed libraw, so the C compiler always uses the correct offsets.  Rust
+struct layout evolves.  `wrapper.c` is compiled with the headers of the libraw
+it is built against, bundled or installed, so the C compiler always uses the
+correct offsets.  Rust
 calls only opaque C functions and never touches libraw structs directly.
 
 ### Dirty CPU Schedulers
@@ -247,6 +249,9 @@ several seconds depending on sensor size and CPU, which is far beyond the 1 ms
 NIF time budget for normal schedulers.  Running
 on dirty schedulers prevents blocking the BEAM scheduler threads.
 
+In the precompiled NIFs, a full decode of most cameras' files also starts
+threads of its own for demosaicing. Simultaneous decodes share the CPU cores.
+
 ## Development
 
 ```bash
@@ -256,12 +261,20 @@ mix test.smoke     # end-to-end decode test; requires test/fixtures/sample.raw
 ```
 
 Working on this repo **always builds the NIF from source**, so a Rust
-toolchain and the libraw headers are required — `config/config.exs` sets
+toolchain and libraw are required — `config/config.exs` sets
 `force_build` for the `:dev` and `:test` environments. This is deliberate: a
 checkout is normally ahead of the last published release, so downloading a
 precompiled NIF would either 404 or hand you a stale binary that ignores your
 Rust changes. That config is never seen by applications that depend on
 `:libraw`.
+
+By default that build links to an installed libraw. To compile libraw in, as the
+precompiled NIFs do:
+
+```bash
+export LIBRAW_SRC="$(scripts/fetch_libraw.sh)"
+mix compile --force
+```
 
 To run the smoke test, drop any RAW file (CR2, CR3, NEF, ARW, DNG, RAF,
 etc.) at `test/fixtures/sample.raw`. The path is gitignored.

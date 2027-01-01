@@ -71,7 +71,8 @@ defmodule LibRaw do
 
     * `:io_error` — file missing, unreadable, or too short to identify.
     * `:unsupported_format` — not a RAW file, or a camera this libraw version
-      doesn't recognise. On a file you know is valid, upgrade libraw.
+      doesn't recognise. On a file you know is valid, look for a newer release
+      of this package, or build from source against a newer libraw.
     * `:data_error` — the RAW file is truncated or corrupt.
     * `:no_thumbnail` — `thumbnail/1` only: the file has no embedded preview.
     * `:unsupported_thumbnail` — `thumbnail/1` only: the preview is in a
